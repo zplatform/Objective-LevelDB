@@ -297,23 +297,45 @@ LevelDBOptions MakeLevelDBOptions() {
 
 #pragma mark - Setters
 
-- (void) setObject:(id)value forKey:(id)key {
+- (leveldb::Status) _putObject:(id)value forKey:(id)key {
     AssertDBExists(db);
     AssertKeyType(key);
     NSParameterAssert(value != nil);
-    
+
     leveldb::Slice k = KeyFromStringOrData(key);
     LevelDBKey lkey = GenericKeyFromSlice(k);
 
     NSData *data = _encoder(&lkey, value);
     leveldb::Slice v = SliceFromData(data);
-    
+
     leveldb::Status status = db->Put(writeOptions, k, v);
-    
+
     if(!status.ok()) {
         NSLog(@"Problem storing key/value pair in database: %s", status.ToString().c_str());
     }
+    return status;
 }
+- (void) setObject:(id)value forKey:(id)key {
+    [self _putObject:value forKey:key];
+}
+#if ZA_OBJC_LEVELDB_CUSTOMIZE
+- (BOOL) setObject:(id)value forKey:(id)key error:(NSError **)error {
+    if (db == NULL) {
+        if (error) {
+            *error = [self _closedDatabaseError];
+        }
+        return NO;
+    }
+    leveldb::Status status = [self _putObject:value forKey:key];
+    if (!status.ok()) {
+        if (error) {
+            *error = [self _errorFromStatus:status];
+        }
+        return NO;
+    }
+    return YES;
+}
+#endif // ZA_OBJC_LEVELDB_CUSTOMIZE
 - (void) setValue:(id)value forKey:(NSString *)key {
     [self setObject:value forKey:key];
 }
@@ -416,17 +438,39 @@ LevelDBOptions MakeLevelDBOptions() {
 
 #pragma mark - Removers
 
-- (void) removeObjectForKey:(id)key {
+- (leveldb::Status) _deleteObjectForKey:(id)key {
     AssertDBExists(db);
     AssertKeyType(key);
-    
+
     leveldb::Slice k = KeyFromStringOrData(key);
     leveldb::Status status = db->Delete(writeOptions, k);
-    
+
     if(!status.ok()) {
         NSLog(@"Problem deleting key/value pair in database: %s", status.ToString().c_str());
     }
+    return status;
 }
+- (void) removeObjectForKey:(id)key {
+    [self _deleteObjectForKey:key];
+}
+#if ZA_OBJC_LEVELDB_CUSTOMIZE
+- (BOOL) removeObjectForKey:(id)key error:(NSError **)error {
+    if (db == NULL) {
+        if (error) {
+            *error = [self _closedDatabaseError];
+        }
+        return NO;
+    }
+    leveldb::Status status = [self _deleteObjectForKey:key];
+    if (!status.ok()) {
+        if (error) {
+            *error = [self _errorFromStatus:status];
+        }
+        return NO;
+    }
+    return YES;
+}
+#endif // ZA_OBJC_LEVELDB_CUSTOMIZE
 - (void) removeObjectsForKeys:(NSArray *)keyArray {
     [keyArray enumerateObjectsUsingBlock:^(id obj, NSUInteger idx, BOOL *stop) {
         [self removeObjectForKey:obj];
@@ -797,6 +841,12 @@ LevelDBOptions MakeLevelDBOptions() {
     return [NSError errorWithDomain:@"com.vng.zingalo.obj_leveldb"
                                code:code
                            userInfo:userInfo];
+}
+
+- (NSError *)_closedDatabaseError {
+    return [NSError errorWithDomain:@"com.vng.zingalo.obj_leveldb"
+                               code:LevelDBErrorNotSupport
+                           userInfo:@{NSLocalizedDescriptionKey: @"Database is closed"}];
 }
 
 - (LevelDBError)_detailErrorCodeFrom:(LevelDBError)mainErrorCode
