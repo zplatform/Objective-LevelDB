@@ -185,6 +185,17 @@ NSData   * NSDataFromLevelDBKey  (LevelDBKey * key);
  */
 - (void) setObject:(id)value forKey:(id)key;
 
+#if ZA_OBJC_LEVELDB_CUSTOMIZE
+/**
+ Same as `[self setObject:forKey:]`, but reports a failed write to the caller.
+
+ @param error On failure, an error in the `com.vng.zingalo.obj_leveldb` domain whose code is a `LevelDBError`
+              (e.g. `LevelDBErrorIO_FullStorage`). Fails with `LevelDBErrorNotSupport` if the database is closed.
+ @return YES if the value was written.
+ */
+- (BOOL) setObject:(id)value forKey:(id)key error:(NSError **)error;
+#endif // ZA_OBJC_LEVELDB_CUSTOMIZE
+
 /**
  Same as `[self setObject:forKey:]`
  */
@@ -265,6 +276,18 @@ NSData   * NSDataFromLevelDBKey  (LevelDBKey * key);
  @param key The key to remove from the database
  */
 - (void) removeObjectForKey:(id)key;
+
+#if ZA_OBJC_LEVELDB_CUSTOMIZE
+/**
+ Same as `[self removeObjectForKey:]`, but reports a failed delete to the caller.
+ Removing a key that does not exist succeeds.
+
+ @param error On failure, an error in the `com.vng.zingalo.obj_leveldb` domain whose code is a `LevelDBError`.
+              Fails with `LevelDBErrorNotSupport` if the database is closed.
+ @return YES if the key is no longer in the database.
+ */
+- (BOOL) removeObjectForKey:(id)key error:(NSError **)error;
+#endif // ZA_OBJC_LEVELDB_CUSTOMIZE
 
 /**
  Remove a set of keys (and their associated values) from the database

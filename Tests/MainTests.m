@@ -12,6 +12,12 @@
 
 @end
 
+#if ZA_OBJC_LEVELDB_CUSTOMIZE
+@interface LevelDB (MainTestsPrivate)
+- (LevelDBError)_detailErrorCodeFrom:(LevelDBError)mainErrorCode msg:(NSString *)msg;
+@end
+#endif // ZA_OBJC_LEVELDB_CUSTOMIZE
+
 static NSUInteger numberOfIterations = 2500;
 
 @implementation MainTests
@@ -19,6 +25,39 @@ static NSUInteger numberOfIterations = 2500;
 - (void)testDatabaseCreated {
     XCTAssertNotNil(db, @"Database should not be nil");
 }
+
+#if ZA_OBJC_LEVELDB_CUSTOMIZE
+- (void)testWritesWithErrorSucceed {
+    NSError *error;
+    XCTAssertTrue([db setObject:@{@"foo": @"bar"} forKey:@"k" error:&error]);
+    XCTAssertNil(error);
+    XCTAssertEqualObjects([db objectForKey:@"k"], @{@"foo": @"bar"});
+
+    XCTAssertTrue([db removeObjectForKey:@"k" error:&error]);
+    XCTAssertNil(error);
+    XCTAssertNil([db objectForKey:@"k"]);
+
+    XCTAssertTrue([db removeObjectForKey:@"missing" error:&error], @"Removing a missing key is not a failure");
+}
+
+- (void)testWritesWithErrorFailOnClosedDatabase {
+    [db close];
+
+    NSError *error;
+    XCTAssertFalse([db setObject:@{@"foo": @"bar"} forKey:@"k" error:&error]);
+    XCTAssertEqualObjects(error.domain, @"com.vng.zingalo.obj_leveldb");
+    XCTAssertEqual(error.code, LevelDBErrorNotSupport);
+
+    error = nil;
+    XCTAssertFalse([db removeObjectForKey:@"k" error:&error]);
+    XCTAssertEqual(error.code, LevelDBErrorNotSupport);
+}
+
+- (void)testFullDiskWriteMessageMapsToFullStorage {
+    NSString *msg = @"IO error: /path/000005.log: No space left on device";
+    XCTAssertEqual([db _detailErrorCodeFrom:LevelDBErrorIO msg:msg], LevelDBErrorIO_FullStorage);
+}
+#endif // ZA_OBJC_LEVELDB_CUSTOMIZE
 
 - (void)testContentIntegrity {
     id key = @"dict1";
